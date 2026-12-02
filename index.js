@@ -81,12 +81,24 @@ app.get("/", async (req, res) => {
   }
 });
 
-// GET /events -> Only upcoming events (supports ?recent=true&limit=6)
+// GET /events -> Upcoming events with search (?search=) and type filter (?type=), plus ?recent=true&limit=6
 app.get("/events", async (req, res) => {
   try {
     await connectDB();
     const today = new Date().toISOString().split("T")[0];
+    const { search, type, recent, limit } = req.query;
+
     const query = { eventDate: { $gte: today } };
+
+    // Filter by event type if selected (ignore "All" or empty)
+    if (type && type !== "All") {
+      query.eventType = type;
+    }
+
+    // Search by event title (case-insensitive)
+    if (search && search.trim() !== "") {
+      query.title = { $regex: search.trim(), $options: "i" };
+    }
 
     let cursor = eventsCollection.find(query).sort({ eventDate: 1 });
 
@@ -233,7 +245,6 @@ app.put("/events/:id", verifyToken, async (req, res) => {
         .json({ message: "Event date must be today or a future date" });
     }
 
-    // Remove _id if sent from frontend
     delete updatedData._id;
 
     const result = await eventsCollection.updateOne(
