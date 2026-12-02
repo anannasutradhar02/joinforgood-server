@@ -131,7 +131,6 @@ app.post("/events", verifyToken, async (req, res) => {
     await connectDB();
     const newEvent = req.body;
 
-    // Check if eventDate is today or in the future
     const today = new Date().toISOString().split("T")[0];
     if (!newEvent.eventDate || newEvent.eventDate < today) {
       return res
@@ -147,6 +146,54 @@ app.post("/events", verifyToken, async (req, res) => {
   } catch (error) {
     console.error("Error creating event:", error);
     res.status(500).json({ message: "Failed to create event" });
+  }
+});
+
+// POST /joined-events -> Join an event (Protected)
+app.post("/joined-events", verifyToken, async (req, res) => {
+  try {
+    await connectDB();
+    const joinData = req.body;
+    const userEmail = req.decoded.email;
+
+    // Prevent joining the same event twice
+    const alreadyJoined = await joinedEventsCollection.findOne({
+      eventId: joinData.eventId,
+      userEmail: userEmail,
+    });
+
+    if (alreadyJoined) {
+      return res
+        .status(400)
+        .json({ message: "You have already joined this event" });
+    }
+
+    joinData.userEmail = userEmail;
+    joinData.joinedAt = new Date();
+
+    const result = await joinedEventsCollection.insertOne(joinData);
+    res.status(201).json(result);
+  } catch (error) {
+    console.error("Error joining event:", error);
+    res.status(500).json({ message: "Failed to join event" });
+  }
+});
+
+// GET /joined-events -> Get events joined by logged-in user, sorted by date (Protected)
+app.get("/joined-events", verifyToken, async (req, res) => {
+  try {
+    await connectDB();
+    const userEmail = req.decoded.email;
+
+    const joinedEvents = await joinedEventsCollection
+      .find({ userEmail: userEmail })
+      .sort({ eventDate: 1 })
+      .toArray();
+
+    res.status(200).json(joinedEvents);
+  } catch (error) {
+    console.error("Error fetching joined events:", error);
+    res.status(500).json({ message: "Failed to fetch joined events" });
   }
 });
 
