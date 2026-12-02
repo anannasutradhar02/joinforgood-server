@@ -68,6 +68,7 @@ async function connectDB() {
   console.log("Connected to MongoDB Atlas!");
 }
 
+// Root Route
 app.get("/", async (req, res) => {
   try {
     await connectDB();
@@ -80,20 +81,12 @@ app.get("/", async (req, res) => {
   }
 });
 
-// Helper: Start of today (00:00:00.000)
-function getStartOfToday() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-}
-
 // GET /events -> Only upcoming events (supports ?recent=true&limit=6)
 app.get("/events", async (req, res) => {
   try {
     await connectDB();
-    const startOfToday = getStartOfToday();
-    const query = {
-      eventDate: { $gte: startOfToday.toISOString().split("T")[0] },
-    };
+    const today = new Date().toISOString().split("T")[0];
+    const query = { eventDate: { $gte: today } };
 
     let cursor = eventsCollection.find(query).sort({ eventDate: 1 });
 
@@ -110,7 +103,7 @@ app.get("/events", async (req, res) => {
   }
 });
 
-// GET /events/:id -> Single event details (public)
+// GET /events/:id -> Single event details (Public)
 app.get("/events/:id", async (req, res) => {
   try {
     await connectDB();
@@ -129,6 +122,31 @@ app.get("/events/:id", async (req, res) => {
   } catch (error) {
     console.error("Error fetching event details:", error);
     res.status(500).json({ message: "Failed to fetch event details" });
+  }
+});
+
+// POST /events -> Create a new event (Protected)
+app.post("/events", verifyToken, async (req, res) => {
+  try {
+    await connectDB();
+    const newEvent = req.body;
+
+    // Check if eventDate is today or in the future
+    const today = new Date().toISOString().split("T")[0];
+    if (!newEvent.eventDate || newEvent.eventDate < today) {
+      return res
+        .status(400)
+        .json({ message: "Event date must be today or a future date" });
+    }
+
+    newEvent.creatorEmail = req.decoded.email;
+    newEvent.createdAt = new Date();
+
+    const result = await eventsCollection.insertOne(newEvent);
+    res.status(201).json(result);
+  } catch (error) {
+    console.error("Error creating event:", error);
+    res.status(500).json({ message: "Failed to create event" });
   }
 });
 
