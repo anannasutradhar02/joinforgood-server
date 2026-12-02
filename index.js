@@ -156,7 +156,6 @@ app.post("/joined-events", verifyToken, async (req, res) => {
     const joinData = req.body;
     const userEmail = req.decoded.email;
 
-    // Prevent joining the same event twice
     const alreadyJoined = await joinedEventsCollection.findOne({
       eventId: joinData.eventId,
       userEmail: userEmail,
@@ -194,6 +193,93 @@ app.get("/joined-events", verifyToken, async (req, res) => {
   } catch (error) {
     console.error("Error fetching joined events:", error);
     res.status(500).json({ message: "Failed to fetch joined events" });
+  }
+});
+
+// GET /my-events -> Get events created by the logged-in user (Protected)
+app.get("/my-events", verifyToken, async (req, res) => {
+  try {
+    await connectDB();
+    const userEmail = req.decoded.email;
+
+    const myEvents = await eventsCollection
+      .find({ creatorEmail: userEmail })
+      .sort({ eventDate: 1 })
+      .toArray();
+
+    res.status(200).json(myEvents);
+  } catch (error) {
+    console.error("Error fetching user events:", error);
+    res.status(500).json({ message: "Failed to fetch your events" });
+  }
+});
+
+// PUT /events/:id -> Update own event (Protected)
+app.put("/events/:id", verifyToken, async (req, res) => {
+  try {
+    await connectDB();
+    const { id } = req.params;
+    const updatedData = req.body;
+    const userEmail = req.decoded.email;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid event ID format" });
+    }
+
+    const today = new Date().toISOString().split("T")[0];
+    if (updatedData.eventDate && updatedData.eventDate < today) {
+      return res
+        .status(400)
+        .json({ message: "Event date must be today or a future date" });
+    }
+
+    // Remove _id if sent from frontend
+    delete updatedData._id;
+
+    const result = await eventsCollection.updateOne(
+      { _id: new ObjectId(id), creatorEmail: userEmail },
+      { $set: updatedData }
+    );
+
+    if (result.matchedCount === 0) {
+      return res
+        .status(403)
+        .json({ message: "Event not found or you are not authorized to edit it" });
+    }
+
+    res.status(200).json(result);
+  } catch (error) {
+    console.error("Error updating event:", error);
+    res.status(500).json({ message: "Failed to update event" });
+  }
+});
+
+// DELETE /events/:id -> Delete own event (Protected)
+app.delete("/events/:id", verifyToken, async (req, res) => {
+  try {
+    await connectDB();
+    const { id } = req.params;
+    const userEmail = req.decoded.email;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid event ID format" });
+    }
+
+    const result = await eventsCollection.deleteOne({
+      _id: new ObjectId(id),
+      creatorEmail: userEmail,
+    });
+
+    if (result.deletedCount === 0) {
+      return res
+        .status(403)
+        .json({ message: "Event not found or you are not authorized to delete it" });
+    }
+
+    res.status(200).json(result);
+  } catch (error) {
+    console.error("Error deleting event:", error);
+    res.status(500).json({ message: "Failed to delete event" });
   }
 });
 
