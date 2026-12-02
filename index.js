@@ -1,7 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const jwt = require("jsonwebtoken");
-const { MongoClient, ServerApiVersion } = require("mongodb");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 require("dotenv").config();
 
 const app = express();
@@ -77,6 +77,58 @@ app.get("/", async (req, res) => {
   } catch (error) {
     console.error("Database connection error:", error);
     res.status(500).json({ error: "Failed to connect to database" });
+  }
+});
+
+// Helper: Start of today (00:00:00.000)
+function getStartOfToday() {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+// GET /events -> Only upcoming events (supports ?recent=true&limit=6)
+app.get("/events", async (req, res) => {
+  try {
+    await connectDB();
+    const startOfToday = getStartOfToday();
+    const query = {
+      eventDate: { $gte: startOfToday.toISOString().split("T")[0] },
+    };
+
+    let cursor = eventsCollection.find(query).sort({ eventDate: 1 });
+
+    if (req.query.recent === "true" || req.query.limit) {
+      const limitNum = parseInt(req.query.limit, 10) || 6;
+      cursor = cursor.limit(limitNum);
+    }
+
+    const events = await cursor.toArray();
+    res.status(200).json(events);
+  } catch (error) {
+    console.error("Error fetching events:", error);
+    res.status(500).json({ message: "Failed to fetch events" });
+  }
+});
+
+// GET /events/:id -> Single event details (public)
+app.get("/events/:id", async (req, res) => {
+  try {
+    await connectDB();
+    const { id } = req.params;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid event ID format" });
+    }
+
+    const event = await eventsCollection.findOne({ _id: new ObjectId(id) });
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    res.status(200).json(event);
+  } catch (error) {
+    console.error("Error fetching event details:", error);
+    res.status(500).json({ message: "Failed to fetch event details" });
   }
 });
 
