@@ -1,8 +1,10 @@
-const express = require("express");
-const cors = require("cors");
-const jwt = require("jsonwebtoken");
-const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
-require("dotenv").config();
+import express from "express";
+import cors from "cors";
+import jwt from "jsonwebtoken";
+import { MongoClient, ServerApiVersion, ObjectId } from "mongodb";
+import dotenv from "dotenv";
+
+dotenv.config();
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -90,12 +92,10 @@ app.get("/events", async (req, res) => {
 
     const query = { eventDate: { $gte: today } };
 
-    // Filter by event type if selected (ignore "All" or empty)
     if (type && type !== "All") {
       query.eventType = type;
     }
 
-    // Search by event title (case-insensitive)
     if (search && search.trim() !== "") {
       query.title = { $regex: search.trim(), $options: "i" };
     }
@@ -303,3 +303,5 @@ connectDB()
   .catch((err) => {
     console.error("Startup DB error:", err);
   });
+
+export default app;
