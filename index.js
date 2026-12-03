@@ -7,6 +7,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const app = express();
+// Backend server port 5000
 const port = process.env.PORT || 5000;
 
 app.use(cors());
@@ -205,6 +206,35 @@ app.get("/joined-events", verifyToken, async (req, res) => {
   } catch (error) {
     console.error("Error fetching joined events:", error);
     res.status(500).json({ message: "Failed to fetch joined events" });
+  }
+});
+
+// DELETE /joined-events/:id -> Leave a joined event (Protected)
+app.delete("/joined-events/:id", verifyToken, async (req, res) => {
+  try {
+    await connectDB();
+    const { id } = req.params;
+    const userEmail = req.decoded.email;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid joined event ID format" });
+    }
+
+    const result = await joinedEventsCollection.deleteOne({
+      _id: new ObjectId(id),
+      userEmail: userEmail,
+    });
+
+    if (result.deletedCount === 0) {
+      return res
+        .status(404)
+        .json({ message: "Joined event record not found" });
+    }
+
+    res.status(200).json(result);
+  } catch (error) {
+    console.error("Error leaving event:", error);
+    res.status(500).json({ message: "Failed to leave event" });
   }
 });
 
