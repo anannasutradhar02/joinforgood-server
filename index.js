@@ -214,16 +214,27 @@ app.delete("/joined-events/:id", verifyToken, async (req, res) => {
   try {
     await connectDB();
     const { id } = req.params;
-    const userEmail = req.decoded.email;
+    const userEmail = String(req.decoded?.email || "").trim().toLowerCase();
 
     if (!ObjectId.isValid(id)) {
       return res.status(400).json({ message: "Invalid joined event ID format" });
     }
 
-    const result = await joinedEventsCollection.deleteOne({
-      _id: new ObjectId(id),
-      userEmail: userEmail,
-    });
+    const objectId = new ObjectId(id);
+    const existingDoc = await joinedEventsCollection.findOne({ _id: objectId });
+
+    if (!existingDoc) {
+      return res.status(404).json({ message: "Joined event record not found" });
+    }
+
+    const docEmail = String(existingDoc.userEmail || "").trim().toLowerCase();
+    if (docEmail && userEmail && docEmail !== userEmail) {
+      return res
+        .status(403)
+        .json({ message: "You are not authorized to leave this event" });
+    }
+
+    const result = await joinedEventsCollection.deleteOne({ _id: objectId });
 
     if (result.deletedCount === 0) {
       return res
@@ -231,7 +242,10 @@ app.delete("/joined-events/:id", verifyToken, async (req, res) => {
         .json({ message: "Joined event record not found" });
     }
 
-    res.status(200).json(result);
+    res.status(200).json({
+      deletedCount: result.deletedCount,
+      message: "Left event successfully",
+    });
   } catch (error) {
     console.error("Error leaving event:", error);
     res.status(500).json({ message: "Failed to leave event" });
